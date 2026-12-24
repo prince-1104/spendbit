@@ -29,7 +29,7 @@ You need Android 8 or newer.
 
 ### 1. Install
 
-1. On your phone, open this repository's **Releases** page and download the `.apk` file. You can also [build it yourself](#build-it-yourself).
+1. On your phone, [download SpendBit-1.3.apk](https://github.com/prince-1104/spendbit/raw/main/download/SpendBit-1.3.apk). You can also [build it yourself](#build-it-yourself).
 2. Open the file. If Android asks, allow your browser or file manager to install apps.
 3. If Google Play Protect blocks it, that is because the app reads SMS and does not come from the Play Store. Installing from a
    computer usually works instead: turn on USB debugging on the phone, connect it, and run `adb install SpendBit-1.3.apk`.
