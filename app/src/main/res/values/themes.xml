@@ -1,0 +1,10 @@
+<resources>
+    <color name="brand">#1D4ED8</color>
+    <color name="icon_background">#FFF4E8</color>
+    <style name="Theme.Expnso" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.Expnso.Popup" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>

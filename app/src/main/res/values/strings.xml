@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">SpendBit</string>
+    <string name="listener_label">SpendBit payment detection</string>
+    <string name="tile_label">Add expense</string>
+</resources>
