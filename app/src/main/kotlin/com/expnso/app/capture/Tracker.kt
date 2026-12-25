@@ -24,6 +24,7 @@ class Tracker(private val repository: Repository, private val notifier: Notifier
 
     suspend fun categoriseFromNotification(paymentId: Long, categoryId: Long) {
         repository.categorise(paymentId, categoryId)
+        popup.answered(paymentId)
         val payment = repository.payment(paymentId)
         val category = repository.category(categoryId)
         if (payment != null && category != null) {

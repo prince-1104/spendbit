@@ -19,6 +19,7 @@ import com.expnso.app.data.BudgetStatus
 import com.expnso.app.data.Category
 import com.expnso.app.data.Payment
 import com.expnso.app.data.Suggestions
+import com.expnso.app.popup.PopupLauncher
 import com.expnso.core.Money
 
 class Notifier(private val context: Context) {
@@ -39,8 +40,8 @@ class Notifier(private val context: Context) {
     fun askCategory(payment: Payment, suggestions: Suggestions, silent: Boolean = false) {
         val builder = base(PAYMENTS)
             .setContentTitle(title(payment))
-            .setContentText("What was this for? Tap for all categories.")
-            .setContentIntent(openPayment(payment.id))
+            .setContentText("What was this for? Tap to open the card.")
+            .setContentIntent(PendingIntent.getActivity(context, 0, PopupLauncher.intent(context, payment.id), FLAGS))
             .setSilent(silent)
         suggestions.buttons(3).forEach { c -> builder.addAction(0, "${c.emoji} ${c.name}", chooseCategory(payment.id, c.id)) }
         post("payment", payment.id, builder)

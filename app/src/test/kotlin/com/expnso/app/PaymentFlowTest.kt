@@ -3,12 +3,16 @@ package com.expnso.app
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.expnso.app.capture.CategoryActionReceiver
 import com.expnso.app.data.Backup
 import com.expnso.app.data.Message
 import com.expnso.app.data.Payment
 import com.expnso.core.SourceKind
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -21,6 +25,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowSettings
 
 /** Message in, notification out, against the real database. */
@@ -38,6 +43,16 @@ class PaymentFlowTest {
 
     private fun gpay(rupees: Int, to: String) =
         Message("Payment successful You paid ₹$rupees to $to", SourceKind.PAYMENT_APP, "gpay", System.currentTimeMillis())
+
+    /** The card loads on the main thread, so the test must not block it. */
+    private fun withMainThreadFree(test: suspend () -> Unit) {
+        ShadowChoreographer.setPaused(true) // or the card's endless animation keeps the main thread busy
+        val job = CoroutineScope(Dispatchers.Default).async { test() }
+        val end = System.currentTimeMillis() + 30_000
+        while (job.isActive && System.currentTimeMillis() < end) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) }
+        assertTrue("timed out", job.isCompleted)
+        runBlocking { job.await() }
+    }
 
     private suspend fun payments() = app.repository.payments.first()
     private suspend fun food() = app.repository.categories.first().first { it.key == "food" }
@@ -65,19 +80,20 @@ class PaymentFlowTest {
         assertEquals(byKey.size - 1, app.repository.suggestions(payment("Uber")).all.size)
     }
 
-    @Test fun `the card opens over other apps, and the notification still rings if it never appears`() = runBlocking {
+    @Test fun `the notification is silent only when the card can be seen`() = withMainThreadFree {
         app.tracker.onMessage(sms(10, "NO PERMISSION", "635812345600"))
-        assertNull(shadowOf(app).nextStartedActivity)
+        assertNull(notifications.allNotifications.single().group)
 
         ShadowSettings.setCanDrawOverlays(true)
-        app.tracker.onMessage(sms(250, "RAMESH", "635812345678")) // nothing reports the card as shown
+        app.tracker.onMessage(sms(250, "RAMESH", "635812345678"))
+        assertEquals("silent", notifications.allNotifications.first { it.title() == "₹250 to Ramesh" }.group)
+        // Tapping the notification opens the same card.
         val id = payments().first { it.merchant == "Ramesh" }.id
-        assertEquals("expnso://popup/$id", shadowOf(app).nextStartedActivity.dataString)
-        assertNull(notifications.allNotifications.first { it.title() == "₹250 to Ramesh" }.group)
+        assertEquals("expnso://popup/$id", shadowOf(notifications.allNotifications.first { it.title() == "₹250 to Ramesh" }.contentIntent).savedIntent.dataString)
 
-        app.popup.reportShown(id + 1)
+        shadowOf(app.getSystemService(android.app.KeyguardManager::class.java)).setKeyguardLocked(true)
         app.tracker.onMessage(sms(90, "SURESH", "635812345679"))
-        assertEquals("silent", notifications.allNotifications.first { it.title() == "₹90 to Suresh" }.group)
+        assertNull("heard while locked", notifications.allNotifications.first { it.title() == "₹90 to Suresh" }.group)
     }
 
     @Test fun `the category button files the payment`() = runBlocking {

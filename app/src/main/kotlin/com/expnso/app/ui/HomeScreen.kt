@@ -41,7 +41,12 @@ fun HomeScreen(state: UiState, model: MainViewModel, modifier: Modifier, onSetUp
     val month = remember(state, today) { Analytics.inMonth(state.expenses, YearMonth.from(today)) }
 
     LazyColumn(modifier, contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (!access.complete) item {
+        if (access.canDetect && !access.popup) item {
+            SectionCard(title = "Turn on the pop-up card") {
+                Hint("Right now you only get a notification after a payment. Allow SpendBit to display over other apps, and a card with your 4 categories pops up instead.")
+                Button({ context.askForPopup() }) { Text("Allow pop-up") }
+            }
+        } else if (!access.complete) item {
             SectionCard(title = if (access.canDetect) "Finish setting up" else "Turn on payment detection") {
                 Hint(
                     if (access.canDetect) "Some access is still off, so some payments or alerts can be missed."

@@ -2,6 +2,8 @@ package com.expnso.app
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.view.WindowManager
+import android.view.inspector.WindowInspector
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -12,6 +14,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.expnso.app.data.Payment
 import com.expnso.app.popup.PopupActivity
 import com.expnso.app.popup.PopupLauncher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -20,8 +25,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSettings
 import java.io.File
 
 /** One test per class, see [ScreenTest]. */
@@ -82,9 +89,48 @@ class PopupTest {
 
         waitUntil("second card") { has("₹99") }
         assertEquals("Food", runBlocking { app.repository.category(payment(first).categoryId!!)!!.name })
-        assertTrue(has("Looks like 💊 Health"))
         compose.onNodeWithText("Later").performClick()
         waitUntil("closed") { activity.isFinishing }
         assertEquals(null, payment(second).categoryId)
+    }
+}
+
+/** The card as it appears by itself after a payment: a window over the app on screen, without an activity. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w400dp-h860dp-xhdpi")
+class PopupOverlayTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    private val app: ExpnsoApp = ApplicationProvider.getApplicationContext()
+
+    private fun has(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+    private fun waitUntil(what: String, condition: () -> Boolean) {
+        repeat(500) { compose.waitForIdle(); org.robolectric.shadows.ShadowLooper.idleMainLooper(); if (condition()) return; Thread.sleep(20) }
+        throw AssertionError("did not happen: $what")
+    }
+
+    @Test fun `the card opens over other apps, files the payment and goes away`() {
+        ShadowSettings.setCanDrawOverlays(true)
+        val id = runBlocking {
+            app.repository.seed()
+            app.repository.save(Payment(amountPaise = 25_000, merchant = "Sharma Restaurant", timeMillis = System.currentTimeMillis(), sources = "sms"))
+        }
+        val shown = CoroutineScope(Dispatchers.Default).async { app.popup.show(id) }
+        waitUntil("card") { has("Sharma Restaurant") }
+        assertTrue(runBlocking { shown.await() })
+        assertEquals("no activity is involved", null, shadowOf(app).nextStartedActivity)
+
+        val windows = WindowInspector.getGlobalWindowViews()
+        val card = windows.single()
+        assertEquals(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, (card.layoutParams as WindowManager.LayoutParams).type)
+        val bitmap = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)
+        card.draw(Canvas(bitmap).apply { drawColor(0xFF9FB4C7.toInt()) })
+        File("build/screens/popup-overlay.png").apply { parentFile!!.mkdirs() }.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+
+        compose.onNodeWithText("Transport").performClick()
+        waitUntil("filed") { runBlocking { app.repository.payment(id)!!.categoryId } != null }
+        waitUntil("answer") { has("Saved") }
+        compose.mainClock.advanceTimeBy(2_500) // the answer stays up for a moment
+        waitUntil("closed") { !card.isAttachedToWindow }
     }
 }

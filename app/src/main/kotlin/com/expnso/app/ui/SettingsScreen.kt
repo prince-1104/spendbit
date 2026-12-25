@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
@@ -42,9 +43,12 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.expnso.app.app
 import com.expnso.app.data.FRONT_SLOTS
 import com.expnso.app.popup.PopupLauncher
 import java.time.LocalDate
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Which of the phone's permissions are on right now. */
 data class Access(val sms: Boolean, val listener: Boolean, val notify: Boolean, val popup: Boolean, val battery: Boolean) {
@@ -63,6 +67,11 @@ data class Access(val sms: Boolean, val listener: Boolean, val notify: Boolean, 
         private fun Context.has(permission: String) = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
     }
 }
+
+private const val TEST_DELAY = 5_000L
+
+/** Opens the "display over other apps" page. */
+fun Context.askForPopup() = startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", packageName, null)))
 
 @Composable
 fun SettingsScreen(state: UiState, model: MainViewModel, modifier: Modifier) {
@@ -91,10 +100,15 @@ fun SettingsScreen(state: UiState, model: MainViewModel, modifier: Modifier) {
                 AccessRow("Alerts", "Lets SpendBit ask for a category and warn you about budgets.", access.notify) {
                     if (Build.VERSION.SDK_INT >= 33) askPermissions.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) else context.startActivity(appInfo)
                 }
-                AccessRow("Pop-up card", "Shows a card over any app right after you pay. Choose SpendBit in the list, then allow it.", access.popup) {
-                    context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null)))
+                AccessRow("Pop-up card", "Shows a card over any app right after you pay. Without it you only get a notification. Choose SpendBit in the list, then allow it.", access.popup) {
+                    context.askForPopup()
                 }
-                TextButton({ context.startActivity(PopupLauncher.intent(context, PopupLauncher.SAMPLE)) }) { Text("See the pop-up card") }
+                if (access.popup) {
+                    TextButton({
+                        Toast.makeText(context, "Open another app now. The card comes in 5 seconds.", Toast.LENGTH_LONG).show()
+                        context.app.scope.launch { delay(TEST_DELAY); context.app.popup.show(PopupLauncher.SAMPLE) }
+                    }) { Text("Test the pop-up card") }
+                }
                 AccessRow("Run in background", "Set battery use to Unrestricted so the phone does not stop SpendBit.", access.battery) { context.startActivity(appInfo) }
                 Hint("Switch greyed out? Open App info, tap ⋮ at the top right, then Allow restricted settings.")
                 TextButton({ context.startActivity(appInfo) }) { Text("Open App info") }

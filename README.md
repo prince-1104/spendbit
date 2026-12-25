@@ -29,10 +29,10 @@ You need Android 8 or newer.
 
 ### 1. Install
 
-1. On your phone, [download SpendBit-1.3.apk](https://github.com/prince-1104/spendbit/raw/main/download/SpendBit-1.3.apk). You can also [build it yourself](#build-it-yourself).
+1. On your phone, [download SpendBit-1.4.apk](https://github.com/prince-1104/spendbit/raw/main/download/SpendBit-1.4.apk). You can also [build it yourself](#build-it-yourself).
 2. Open the file. If Android asks, allow your browser or file manager to install apps.
 3. If Google Play Protect blocks it, that is because the app reads SMS and does not come from the Play Store. Installing from a
-   computer usually works instead: turn on USB debugging on the phone, connect it, and run `adb install SpendBit-1.3.apk`.
+   computer usually works instead: turn on USB debugging on the phone, connect it, and run `adb install SpendBit-1.4.apk`.
 
 ### 2. Allow access
 
@@ -48,8 +48,9 @@ Open SpendBit, tap **Set up**, and allow these:
 
 **A switch is greyed out?** Open App info for SpendBit, tap ⋮ at the top right, and choose **Allow restricted settings**.
 
-**No pop-up?** Tap **See the pop-up card** in Settings to test it. Some phones have a separate permission in App info for showing
-pop-ups from the background. When the card cannot appear, or the screen is locked, you get a normal notification.
+**Only a notification, no pop-up?** Check that **Pop-up card** is allowed in Settings, then tap **Test the pop-up card** and open
+another app: the card comes after 5 seconds. Some payment apps hide pop-ups while they are open, and then the card shows when you
+leave them. If the phone was locked, it shows after you unlock. Tapping the notification always opens the same card.
 
 ### 3. Make it yours
 

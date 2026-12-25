@@ -46,8 +46,6 @@ class PopupViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun sample() = Payment(amountPaise = 25_000, merchant = "Sample Cafe", timeMillis = System.currentTimeMillis(), sources = "sample")
 
-    fun shown(item: PopupItem) = app.popup.reportShown(item.payment.id)
-
     fun choose(item: PopupItem, category: Category) {
         if (_result.value != null) return
         viewModelScope.launch {
@@ -75,6 +73,13 @@ class PopupViewModel(application: Application) : AndroidViewModel(application) {
         _result.value = null
     }
 
+    /** The payment was answered on its notification. A card that already shows its answer closes by itself. */
+    fun remove(paymentId: Long) {
+        val first = _queue.value.firstOrNull()?.payment?.id == paymentId
+        if (first && _result.value != null) return
+        if (first) next() else _queue.update { q -> q.filterNot { it.payment.id == paymentId } }
+    }
+
     /** Moves to the next waiting payment, or closes. An unanswered payment stays on the home screen. */
     fun next() {
         val rest = _queue.value.drop(1)
@@ -83,13 +88,14 @@ class PopupViewModel(application: Application) : AndroidViewModel(application) {
     }
 }
 
-/** A see-through screen that holds the payment card. */
+/** The payment card as a see-through screen, for when the user asks for it by tapping the notification. */
 class PopupActivity : ComponentActivity() {
     private val model: PopupViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        app.popup.hide()
         if (savedInstanceState == null) follow(intent)
         setContent { ExpnsoTheme { PaymentPopup(model, onClose = ::finish) } }
     }

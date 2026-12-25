@@ -30,7 +30,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -68,6 +68,8 @@ import com.expnso.core.Money
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Square until the user asks for more categories. */
+private val CardSize = 304.dp
 private val CardShape = RoundedCornerShape(28.dp)
 private val TileShape = RoundedCornerShape(18.dp)
 // Orange to blue. The plum in between keeps the middle from turning grey, and white text readable throughout.
@@ -88,7 +90,7 @@ fun PaymentPopup(model: PopupViewModel, onClose: () -> Unit) {
     key(item.payment.id) {
         PopupCard(
             item, waiting = queue.size - 1, result = result, last = finished,
-            onShown = { model.shown(item) }, onChoose = { model.choose(item, it) }, onIgnore = { model.notAnExpense(item) },
+            onChoose = { model.choose(item, it) }, onIgnore = { model.notAnExpense(item) },
             onUndo = { model.undo(item) }, onDone = model::next, onGone = onClose,
         )
     }
@@ -98,7 +100,7 @@ fun PaymentPopup(model: PopupViewModel, onClose: () -> Unit) {
 @Composable
 private fun PopupCard(
     item: PopupItem, waiting: Int, result: PopupResult?, last: Boolean,
-    onShown: () -> Unit, onChoose: (Category) -> Unit, onIgnore: () -> Unit, onUndo: () -> Unit, onDone: () -> Unit, onGone: () -> Unit,
+    onChoose: (Category) -> Unit, onIgnore: () -> Unit, onUndo: () -> Unit, onDone: () -> Unit, onGone: () -> Unit,
 ) {
     val enter = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
@@ -109,7 +111,7 @@ private fun PopupCard(
             scope.launch { enter.animateTo(0f, tween(220)); onDone() }
         }
     }
-    LaunchedEffect(Unit) { onShown(); enter.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 180f)) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 180f)) }
     LaunchedEffect(last) { if (last) onGone() }
     LaunchedEffect(result) { if (result != null) { delay(if (result.canUndo) 4_000 else 1_800); leave() } }
     BackHandler { leave() }
@@ -124,17 +126,18 @@ private fun PopupCard(
 
     Box(
         Modifier.fillMaxSize()
-            .drawBehind { drawRect(Color.Black, alpha = 0.6f * enter.value.coerceIn(0f, 1f)) }
+            .drawBehind { drawRect(Color.Black, alpha = 0.45f * enter.value.coerceIn(0f, 1f)) }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "Decide later", onClick = leave)
             .safeDrawingPadding().padding(20.dp),
         Alignment.Center,
     ) {
+        // Sits in the middle of the screen.
         Box(
-            Modifier.widthIn(max = 420.dp).fillMaxWidth()
+            Modifier.width(CardSize).heightIn(min = CardSize)
                 .graphicsLayer {
                     val p = enter.value
                     cameraDistance = 14f * density
-                    translationY = (1 - p) * -size.height
+                    translationY = (1 - p) * -size.height * 0.6f
                     alpha = (p * 1.6f).coerceIn(0f, 1f)
                     scaleX = 0.8f + 0.2f * p
                     scaleY = 0.8f + 0.2f * p
@@ -197,40 +200,34 @@ private fun Front(
     val front = suggestions.front
     val others = suggestions.all - front.toSet()
     var expanded by remember { mutableStateOf(front.isEmpty()) }
-    Column(modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("You paid", Modifier.weight(1f), color = Soft, style = MaterialTheme.typography.titleMedium)
+    Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(Money.format(payment.amountPaise), Modifier.weight(1f), color = Color.White, fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold)
             Text(timeLabel(payment.timeMillis), color = Soft, style = MaterialTheme.typography.bodyMedium)
         }
-        Column {
-            Text(Money.format(payment.amountPaise), color = Color.White, fontSize = 46.sp, lineHeight = 52.sp, fontWeight = FontWeight.Bold)
-            Text(
-                payment.merchant ?: "Unknown", color = Color.White, style = MaterialTheme.typography.titleLarge,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.heightIn(min = 4.dp))
-        Text("What was it for?", color = Soft, style = MaterialTheme.typography.titleSmall)
+        Text(
+            payment.merchant ?: "Unknown", color = Color.White, style = MaterialTheme.typography.titleMedium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
         front.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pair.forEach { Tile(it, enabled, Modifier.weight(1f)) { onChoose(it) } }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
-        suggestions.known?.takeIf { it !in front && !expanded }?.let { c ->
-            Pill("Looks like ${c.emoji} ${c.name}", enabled) { onChoose(c) }
-        }
-        if (others.isNotEmpty() && front.isNotEmpty()) {
-            Pill(if (expanded) "Fewer categories" else "More categories", enabled, quiet = true) { expanded = !expanded }
-        }
         AnimatedVisibility(expanded) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                others.forEach { c -> Pill("${c.emoji} ${c.name}", enabled) { onChoose(c) } }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // The likely one first.
+                    others.sortedByDescending { it == suggestions.known }.forEach { c -> Pill("${c.emoji} ${c.name}", enabled) { onChoose(c) } }
+                }
+                Pill("Not an expense", enabled, quiet = true, onClick = onIgnore)
             }
         }
-        Row {
-            TextButton(onIgnore, enabled = enabled) { Text("Not an expense", color = Soft) }
-            Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+            if (front.isNotEmpty()) {
+                TextButton({ expanded = !expanded }, enabled = enabled) { Text(if (expanded) "Fewer" else "More categories", color = Color.White) }
+            }
             TextButton(onLater, enabled = enabled) { Text(if (waiting > 0) "Later ($waiting more)" else "Later", color = Soft) }
         }
     }
@@ -249,8 +246,8 @@ private fun Tile(category: Category, enabled: Boolean, modifier: Modifier, onCli
         modifier.graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(TileShape).background(Brush.verticalGradient(listOf(Color.White.copy(0.20f), Color.White.copy(0.09f))))
             .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(0.35f), Color.Transparent)), TileShape)
-            .clickable(source, indication = null, enabled = enabled, onClick = onClick).padding(vertical = 12.dp, horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
+            .clickable(source, indication = null, enabled = enabled, onClick = onClick).padding(vertical = 8.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(category.emoji, fontSize = 26.sp)
         Text(category.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
